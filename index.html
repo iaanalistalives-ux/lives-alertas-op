@@ -995,10 +995,16 @@ function recibir(s,j,inicial){var S=SRC[s];
 }
 function llegada(nuevos){unir();
   if(nuevos.length){llenarGrupos();pintar();if(hayFiltro())cargarVista();alertar(nuevos.slice().sort(porFecha).reverse());}else pintar();}
+/* Cada lectura espera la respuesta de la anterior, para no acumular pedidos si la base está lenta (03/12/2026).
+   Si una respuesta se pierde, a los 130 s se vuelve a pedir: las alertas nunca quedan mudas. */
+var ESPERA={};
+function leerUna(k,accion,p,fin){var t=Date.now();if(ESPERA[k]&&t-ESPERA[k]<130000)return;ESPERA[k]=t;
+  function libre(){if(ESPERA[k]===t)ESPERA[k]=0;}
+  api(accion,p).then(function(j){libre();fin(j);}).catch(libre);}
 function sondear(){
-  api('leer',{desde_id:SRC.op.MAXID}).then(function(j){llegada(recibir('op',j,false));}).catch(function(){});
+  leerUna('op','leer',{desde_id:SRC.op.MAXID},function(j){llegada(recibir('op',j,false));});
   /* si la puerta de liquidación, de estatus o de fecha comercial aún no respondió, se sigue intentando sin molestar a las alertas de OP */
-  ['liq','est','fc'].forEach(function(k){var L=SRC[k];api(L.accion,L.ok?{desde_id:L.MAXID}:{}).then(function(j){llegada(recibir(k,j,!L.ok));}).catch(function(){});});
+  ['liq','est','fc'].forEach(function(k){var L=SRC[k];leerUna(k,L.accion,L.ok?{desde_id:L.MAXID}:{},function(j){llegada(recibir(k,j,!L.ok));});});
 }
 function iniciar(){
   var av=ls('oc_avisos');AVISOS=av!=='0';$('btnAvisos').textContent='Avisos: '+(AVISOS?'sí':'no');
